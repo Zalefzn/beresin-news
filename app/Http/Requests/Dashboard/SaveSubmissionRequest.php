@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Http\Requests\Dashboard;
 
 use App\Enums\ArticlePackage;
+use App\Models\Article;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class SaveSubmissionRequest extends FormRequest
 {
@@ -31,6 +33,36 @@ class SaveSubmissionRequest extends FormRequest
             'cover_credit' => ['nullable', 'string', 'max:255'],
             'pay_now' => ['boolean'],
         ];
+    }
+
+    /**
+     * Each package carries a set number of photos: the cover plus any images in the body.
+     */
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator): void {
+            /** @var Article|null $article */
+            $article = $this->route('article');
+            $package = $article?->hasPaidOrder()
+                ? $article->package
+                : ArticlePackage::tryFrom((string) $this->input('package'));
+
+            if ($package === null || $validator->errors()->hasAny(['package', 'body', 'cover'])) {
+                return;
+            }
+
+            $hasCover = $this->hasFile('cover') || $article?->getFirstMedia('cover') !== null;
+            $photos = (int) $hasCover + (int) preg_match_all('/<img\b/i', (string) $this->input('body'));
+
+            if ($photos > $package->maxPhotos()) {
+                $validator->errors()->add('body', sprintf(
+                    'Paket %s hanya boleh memuat %d foto (termasuk gambar sampul). Naskah ini memuat %d foto.',
+                    $package->label(),
+                    $package->maxPhotos(),
+                    $photos,
+                ));
+            }
+        });
     }
 
     /** @return array<string, string> */

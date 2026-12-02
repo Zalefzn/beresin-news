@@ -315,7 +315,8 @@ class SubmissionController extends Controller implements HasMiddleware
             'packages' => array_map(fn (ArticlePackage $package): array => [
                 'value' => $package->value,
                 'label' => $package->label(),
-                'public_label' => $package->publicLabel(),
+                'summary' => $package->summary(),
+                'max_photos' => $package->maxPhotos(),
                 'price_label' => $this->rupiah($this->site->packagePrice($package)),
                 'is_free' => $this->site->packagePrice($package) === 0,
             ], ArticlePackage::cases()),

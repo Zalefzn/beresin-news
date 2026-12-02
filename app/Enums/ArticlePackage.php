@@ -18,13 +18,41 @@ enum ArticlePackage: string
     }
 
     /**
-     * The disclosure readers see, as the Dewan Pers cyber media guideline requires for paid content.
+     * The disclosure readers see. A general story runs as an ordinary publication without a label;
+     * only the branding package is an advertorial, as the Dewan Pers cyber media guideline requires.
      */
-    public function publicLabel(): string
+    public function publicLabel(): ?string
     {
         return match ($this) {
-            self::General => 'Konten Berbayar',
+            self::General => null,
             self::Branding => 'Advertorial',
+        };
+    }
+
+    /**
+     * Whether an approved story also runs in the ad slots.
+     */
+    public function runsAsAd(): bool
+    {
+        return $this === self::Branding;
+    }
+
+    /**
+     * How many photos the story may carry, the cover included.
+     */
+    public function maxPhotos(): int
+    {
+        return match ($this) {
+            self::General => 1,
+            self::Branding => 3,
+        };
+    }
+
+    public function summary(): string
+    {
+        return match ($this) {
+            self::General => 'Publikasi biasa tanpa label, maksimal 1 foto',
+            self::Branding => 'Label "Advertorial", tampil di kotak iklan, maksimal 3 foto',
         };
     }
 

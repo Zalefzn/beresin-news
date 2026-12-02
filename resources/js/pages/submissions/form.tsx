@@ -34,7 +34,8 @@ type ArticleData = {
 type PackageOption = {
     value: string;
     label: string;
-    public_label: string;
+    summary: string;
+    max_photos: number;
     price_label: string;
     is_free: boolean;
 };
@@ -331,8 +332,7 @@ export default function SubmissionForm({
                                             {item.price_label}
                                         </span>
                                         <span className="block text-[11px] text-slate-500 dark:text-slate-400">
-                                            Tayang dengan label &quot;
-                                            {item.public_label}&quot;
+                                            {item.summary}
                                         </span>
                                     </span>
                                 </label>

@@ -11,6 +11,7 @@ use App\Models\Category;
 use App\Models\Setting;
 use App\Models\User;
 use App\Notifications\SubmissionNotification;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -52,10 +53,10 @@ function midtransPayload(ArticleOrder $order, string $status = 'settlement', arr
     return $payload;
 }
 
-function paidSubmission(User $author, ArticleStatus $status = ArticleStatus::Review): Article
+function paidSubmission(User $author, ArticleStatus $status = ArticleStatus::Review, ArticlePackage $package = ArticlePackage::General): Article
 {
-    $article = Article::factory()->create(['author_id' => $author->id, 'status' => $status, 'published_at' => null, 'package' => ArticlePackage::General]);
-    ArticleOrder::factory()->paid()->create(['article_id' => $article->id, 'user_id' => $author->id]);
+    $article = Article::factory()->create(['author_id' => $author->id, 'status' => $status, 'published_at' => null, 'package' => $package]);
+    ArticleOrder::factory()->paid()->create(['article_id' => $article->id, 'user_id' => $author->id, 'package' => $package]);
 
     return $article;
 }
@@ -290,10 +291,10 @@ test('an unpaid article cannot be resubmitted into review', function () {
     expect($article->fresh()->status)->toBe(ArticleStatus::Rejected);
 });
 
-test('only the admin can approve, and approval publishes with a disclosure label', function () {
+test('only the admin can approve, and a branding story publishes as an advertorial ad', function () {
     Notification::fake();
     $author = User::factory()->create();
-    $article = paidSubmission($author);
+    $article = paidSubmission($author, package: ArticlePackage::Branding);
 
     $this->actingAs($author)->post(route('admin.reviews.approve', $article))->assertForbidden();
     $this->actingAs(User::factory()->writer()->create())->post(route('admin.reviews.approve', $article))->assertForbidden();
@@ -308,7 +309,35 @@ test('only the admin can approve, and approval publishes with a disclosure label
         ->and($article->sponsored_until->isSameDay(now()->addDays(Article::SPONSORED_DAYS)))->toBeTrue();
     Notification::assertSentTo($author, SubmissionNotification::class, fn ($notification) => $notification->title === 'Berita Anda telah terbit');
 
-    $this->get($article->url())->assertInertia(fn (Assert $page) => $page->where('article.paid_label', 'Konten Berbayar'));
+    $this->get($article->url())->assertInertia(fn (Assert $page) => $page->where('article.paid_label', 'Advertorial'));
+});
+
+test('an approved general story publishes as ordinary news without a label or ad', function () {
+    Notification::fake();
+    $article = paidSubmission(User::factory()->create());
+
+    $this->actingAs(User::factory()->admin()->create())->post(route('admin.reviews.approve', $article))->assertRedirect();
+
+    $article->refresh();
+    expect($article->isPubliclyVisible())->toBeTrue()
+        ->and($article->is_sponsored)->toBeFalse();
+
+    $this->get($article->url())->assertInertia(fn (Assert $page) => $page->where('article.paid_label', null));
+});
+
+test('each package limits how many photos a submission carries', function () {
+    $author = User::factory()->create();
+    $threePhotos = '<p>Isi.</p><img src="/a.jpg"><img src="/b.jpg"><img src="/c.jpg">';
+
+    $this->actingAs($author)->post(route('submissions.store'), submissionPayload(['body' => '<p>Isi.</p><img src="/a.jpg">', 'cover' => UploadedFile::fake()->image('sampul.jpg')]))
+        ->assertSessionHasErrors('body');
+    $this->actingAs($author)->post(route('submissions.store'), submissionPayload(['body' => '<p>Isi.</p><img src="/a.jpg">']))
+        ->assertSessionHasNoErrors();
+
+    $this->actingAs($author)->post(route('submissions.store'), submissionPayload(['package' => 'branding', 'body' => $threePhotos.'<img src="/d.jpg">']))
+        ->assertSessionHasErrors('body');
+    $this->actingAs($author)->post(route('submissions.store'), submissionPayload(['package' => 'branding', 'body' => $threePhotos]))
+        ->assertSessionHasNoErrors();
 });
 
 test('an unpaid article cannot be approved or published through the admin form', function () {
